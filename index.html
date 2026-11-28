@@ -252,6 +252,15 @@ textarea.drop { border-color: var(--blue); border-style: dashed; }
 .install { margin-top: 18px; padding: 12px 14px; border-radius: 12px; background: var(--paper-2); font-size: 14px; }
 .install p { margin: 0 0 8px; }
 .install p:last-child { margin: 0; }
+.backup { margin-top: 28px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.backup h3 { margin: 0 0 8px; font-size: 16px; }
+.backup p { margin: 0 0 10px; }
+.bk-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.bk-actions .btn { flex: 1 1 140px; white-space: nowrap; }
+.bk-warn { color: light-dark(#8a5a00, #ffcf70); font-size: 13px; font-weight: 700; }
+.btn.danger { color: var(--danger); border-color: var(--danger); }
+.chk { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; font-size: 14px; }
+.chk input { width: 20px; height: 20px; accent-color: var(--blue); }
 .linkish { background: none; border: 0; color: var(--blue); text-decoration: underline; min-height: 44px; padding: 0 6px; font-size: 14px; }
 
 /* ---------- wordbook ---------- */
@@ -331,6 +340,7 @@ textarea.drop { border-color: var(--blue); border-style: dashed; }
   </section>
 
   <section class="panel" id="p-book" role="tabpanel" hidden></section>
+  <input type="file" id="bkFile" accept="application/json,.json" hidden>
 
   <section class="panel" id="p-input" role="tabpanel" hidden>
     <div class="lbl">ファイルから入れる</div>
@@ -371,7 +381,7 @@ textarea.drop { border-color: var(--blue); border-style: dashed; }
         <li>発音記号：<b>CMU Pronouncing Dictionary</b> — Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.</li>
         <li>画像の文字認識：<b>Tesseract.js</b>（Apache License 2.0）</li>
       </ul>
-      <p class="hint"><a href="licenses.txt" target="_blank" rel="noopener">ライセンス全文</a></p>
+      <p class="hint"><a href="licenses.txt" target="_blank" rel="noopener">ライセンス全文</a> ・ <a href="privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a></p>
     </div>
   </section>
 </main>
@@ -1168,7 +1178,7 @@ function renderBook() {
         (w.sentence ? '<div class="wi-ctx" lang="en">' + markIn(w.sentence, w.word) + '</div>' : '') +
       '</li>').join('') + '</ul>';
   }
-  book.innerHTML = html;
+  book.innerHTML = html + backupHtml();
 }
 
 function renderTest() {
@@ -1216,6 +1226,11 @@ book.addEventListener('click', e => {
   const act = b.dataset.act, key = b.dataset.key;
   const w = key ? findWord(key) : null;
   switch (act) {
+    case 'export': exportBackup(); break;
+    case 'import': $('#bkFile').click(); break;
+    case 'imp-merge': applyImport(false); break;
+    case 'imp-replace': applyImport(true); break;
+    case 'imp-cancel': pendingImport = null; renderBook(); break;
     case 'test': startTest(); break;
     case 'speak': if (w) tts(w.word); break;
     case 'del':
@@ -1367,6 +1382,135 @@ if (offlineOk) {
   });
   showInstall();
 }
+
+/* ================= backup (export / import) ================= */
+const BACKUP_APP = 'highlight-reader';
+let pendingImport = null;   // { words, text, fs, exportedAt, added, updated }
+
+function backupHtml() {
+  if (pendingImport) {
+    const p = pendingImport;
+    return '<section class="backup" id="backup"><h3>バックアップを読み込む</h3>' +
+      '<p>' + (p.exportedAt ? esc(new Date(p.exportedAt).toLocaleString('ja-JP')) + ' に書き出したデータ。' : '') +
+      '単語 <b>' + p.words.length + '</b>語（今の単語帳にない単語 <b>' + p.added + '</b>語）</p>' +
+      '<label class="chk"><input type="checkbox" id="impText"' + (p.text ? '' : ' disabled') + '> 読んでいた本文も復元する' + (p.text ? '' : '（データに本文なし）') + '</label>' +
+      '<p class="hint" style="margin:0 0 10px">追加：今の単語帳を残したまま足します。置き換え：今の単語帳を消して、このデータにします。</p>' +
+      '<div class="bk-actions">' +
+        '<button class="btn" data-act="imp-merge">追加する</button>' +
+        '<button class="btn ghost danger" data-act="imp-replace">置き換える</button>' +
+        '<button class="linkish" data-act="imp-cancel">やめる</button>' +
+      '</div></section>';
+  }
+  const last = store.get('lastBackup', 0);
+  const stale = words.length >= 10 && (!last || Date.now() - last > 30 * 864e5);
+  return '<section class="backup" id="backup"><h3>バックアップ</h3>' +
+    '<p class="hint" style="margin:0 0 10px">単語帳はこの端末のブラウザの中にだけ保存されています。機種変更やブラウザのデータ削除で消えないよう、ときどきファイルに書き出しておきましょう。</p>' +
+    (stale ? '<p class="bk-warn">' + (last ? '最後のバックアップから30日以上たっています。' : 'まだバックアップしていません。') + '</p>' : '') +
+    (last ? '<p class="hint" style="margin:0 0 10px">前回の書き出し：' + esc(new Date(last).toLocaleString('ja-JP')) + '</p>' : '') +
+    '<div class="bk-actions">' +
+      '<button class="btn" data-act="export"' + (words.length ? '' : ' disabled') + '>ファイルに書き出す</button>' +
+      '<button class="btn ghost" data-act="import">ファイルから読み込む</button>' +
+    '</div></section>';
+}
+
+async function exportBackup() {
+  const data = {
+    app: BACKUP_APP, version: 1, exportedAt: new Date().toISOString(),
+    words, text, fs
+  };
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const name = 'highlight-reader-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.json';
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  const done = () => { store.set('lastBackup', Date.now()); renderBook(); toast('「' + name + '」に書き出しました'); };
+  // phones: the share sheet lets people save to Files / Drive / LINE etc.
+  try {
+    const file = new File([blob], name, { type: 'application/json' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Highlight Reader のバックアップ' });
+      done();
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;   // the user closed the share sheet
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  done();
+}
+
+const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
+function cleanWord(w) {
+  if (!w || typeof w !== 'object' || typeof w.key !== 'string' || !w.key.trim()) return null;
+  return {
+    key: str(w.key, 80).toLowerCase(),
+    word: str(w.word, 80) || str(w.key, 80),
+    lemma: str(w.lemma, 80),
+    ipa: str(w.ipa, 80),
+    ja: str(w.ja, 300),
+    sentence: str(w.sentence, 2000),
+    learned: w.learned === true,
+    at: Number.isFinite(w.at) ? w.at : Date.now()
+  };
+}
+
+async function readBackup(file) {
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) { toast('ファイルが大きすぎます'); return; }
+  let data;
+  try { data = JSON.parse(await file.text()); } catch (e) { toast('バックアップファイルとして読み込めませんでした'); return; }
+  if (!data || data.app !== BACKUP_APP || !Array.isArray(data.words)) { toast('Highlight Reader のバックアップファイルではありません'); return; }
+  const seen = new Set();
+  const list = [];
+  for (const raw of data.words.slice(0, 20000)) {
+    const w = cleanWord(raw);
+    if (w && !seen.has(w.key)) { seen.add(w.key); list.push(w); }
+  }
+  const have = new Set(words.map(w => w.key));
+  pendingImport = {
+    words: list,
+    text: typeof data.text === 'string' ? data.text.slice(0, 500000) : '',
+    fs: Number(data.fs),
+    exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : '',
+    added: list.filter(w => !have.has(w.key)).length
+  };
+  test = null;
+  renderBook();
+  $('#backup').scrollIntoView({ block: 'center' });
+}
+
+function applyImport(replace) {
+  const p = pendingImport;
+  if (!p) return;
+  const withText = $('#impText') && $('#impText').checked && p.text;
+  if (replace) {
+    words = p.words.slice();
+  } else {
+    const byKey = new Map(words.map(w => [w.key, w]));
+    for (const w of p.words) {
+      const cur = byKey.get(w.key);
+      if (!cur) { words.push(w); continue; }
+      // keep what is already here, fill gaps, and keep "learned" if either copy has it
+      for (const f of ['word', 'lemma', 'ipa', 'ja', 'sentence']) if (!cur[f] && w[f]) cur[f] = w[f];
+      cur.learned = cur.learned || w.learned;
+      cur.at = Math.min(cur.at || w.at, w.at || cur.at);
+    }
+    words.sort((a, b) => (b.at || 0) - (a.at || 0));
+  }
+  if (withText) {
+    text = p.text; store.set('text', text); src.value = text; renderReader();
+    if (Number.isFinite(p.fs)) { fs = clamp(p.fs, 15, 30); applyFs(); }
+  }
+  const n = replace ? words.length : p.added;
+  pendingImport = null;
+  persistWords(); updateCount(); markSaved(); renderBook();
+  toast(replace ? '単語帳を置き換えました（' + n + '語）' : n + '語を追加しました' + (withText ? '（本文も復元）' : ''));
+}
+
+$('#bkFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; readBackup(f); });
 
 /* ================= init ================= */
 syncBar();

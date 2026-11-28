@@ -7,7 +7,7 @@ const SHELL = 'hr-shell-' + BUILD;
 const DICT = 'hr-dict';
 const EXT = 'hr-ext';
 const SHELL_FILES = [
-  './', 'index.html', 'manifest.webmanifest', 'licenses.txt',
+  './', 'index.html', 'manifest.webmanifest', 'licenses.txt', 'privacy.html',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
 ];
 const EXT_HOSTS = /^(fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net|tessdata\.projectnaptha\.com)$/;

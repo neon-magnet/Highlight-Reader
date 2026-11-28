@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>プライバシーポリシー</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fbfaf5, #17181a);
+  --ink: light-dark(#1c1b19, #e9e6df);
+  --muted: light-dark(#6b675e, #a29d93);
+  --line: light-dark(#e3dfd2, #34353b);
+  --blue: light-dark(#1f5fd6, #7aa7ff);
+  --marker: light-dark(rgb(196 242 30 / .70), rgb(190 240 30 / .36));
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  font-size: 15px; line-height: 1.8;
+}
+main { max-width: 760px; margin: 0 auto; padding: 28px 16px 80px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+h1 span { background: linear-gradient(transparent 58%, var(--marker) 58%, var(--marker) 92%, transparent 92%); }
+h2 { font-size: 17px; margin: 32px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.date { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+ul { padding-left: 1.3em; margin: 6px 0; }
+li { margin: 4px 0; }
+a { color: var(--blue); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+th, td { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+th { font-weight: 700; white-space: nowrap; }
+.back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">← Highlight Reader に戻る</a>
+  <h1><span>プライバシーポリシー</span></h1>
+  <p class="date">制定日：2026年11月28日</p>
+
+  <p>Highlight Reader（以下「本アプリ」）の運営者は、利用者の情報を次のとおり取り扱います。本アプリは、利用者の情報を運営者のサーバーに送ったり、集めたりしません。</p>
+
+  <h2>1. 端末の中にだけ保存する情報</h2>
+  <p>次の情報は、利用者の端末のブラウザの中（localStorage と Cache Storage）にだけ保存されます。運営者を含め、外部に送られることはありません。</p>
+  <ul>
+    <li>読むために入力・読み込みした英文</li>
+    <li>単語帳（保存した単語、訳、発音記号、出てきた文、「覚えた」の記録）</li>
+    <li>文字サイズなどの設定、最後にバックアップした日時</li>
+    <li>オフラインで使うために保存したアプリ本体と辞書データ</li>
+  </ul>
+  <p>これらは、ブラウザのサイトデータを削除すると消えます。「単語帳」→「ファイルに書き出す」で作るバックアップファイルは、利用者が選んだ場所に保存され、運営者には送られません。</p>
+
+  <h2>2. 画像の文字読み取り</h2>
+  <p>「画像から読み取る」で選んだ画像は、端末の中だけで処理します。画像や読み取った文字が外部に送られることはありません。</p>
+
+  <h2>3. 外部サービスへの通信</h2>
+  <p>本アプリを使うと、次の外部サービスに通信が発生します。通信の際、利用者の IP アドレスやブラウザの種類などが各サービスに伝わり、各社のプライバシーポリシーに従って扱われます。</p>
+  <table>
+    <tr><th>サービス</th><th>通信する場面</th></tr>
+    <tr><td><a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub Pages</a></td><td>本アプリや辞書データを読み込むとき（本アプリの配信元）</td></tr>
+    <tr><td><a href="https://policies.google.com/privacy?hl=ja" target="_blank" rel="noopener">Google Fonts</a></td><td>画面の文字（フォント）を読み込むとき</td></tr>
+    <tr><td><a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net" target="_blank" rel="noopener">jsDelivr</a> ／ tessdata.projectnaptha.com</td><td>「画像から読み取る」を初めて使うとき（文字認識のプログラムとデータを取得。画像は送りません）</td></tr>
+    <tr><td><a href="https://www.deepl.com/ja/privacy" target="_blank" rel="noopener">DeepL</a> ／ <a href="https://policies.google.com/privacy?hl=ja" target="_blank" rel="noopener">Google 翻訳</a></td><td>利用者が「DeepLで見る」「Google翻訳で見る」を押したときだけ。その文の英文が各サービスに送られます</td></tr>
+  </table>
+
+  <h2>4. 使っていないもの</h2>
+  <ul>
+    <li>アクセス解析（Google アナリティクスなど）</li>
+    <li>広告、広告用の Cookie、トラッキング</li>
+    <li>アカウント登録、メールアドレスなどの個人情報の入力</li>
+  </ul>
+  <p>今後これらを導入する場合は、このページを更新してお知らせします。</p>
+
+  <h2>5. 免責</h2>
+  <p>辞書の訳や定義、発音記号は、公開されている辞書データ（EJDict-hand、WordNet 3.0、CMU Pronouncing Dictionary）をもとに表示しており、正確さを保証するものではありません。</p>
+
+  <h2>6. お問い合わせ</h2>
+  <p>本ポリシーや本アプリについてのお問い合わせは、<a href="https://github.com/neon-magnet/Highlight-Reader/issues" target="_blank" rel="noopener">GitHub の Issues</a> からお願いします。</p>
+
+  <h2>7. 改定</h2>
+  <p>本ポリシーは、必要に応じて改定することがあります。改定した場合は、このページに掲載した時点から効力を持ちます。</p>
+</main>
+</body>
+</html>

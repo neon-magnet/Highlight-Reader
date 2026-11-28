@@ -25,7 +25,7 @@ jobs:
       - name: Collect site files
         run: |
           mkdir _site
-          cp -r index.html licenses.txt manifest.webmanifest sw.js icons dict _site/
+          cp -r index.html privacy.html licenses.txt manifest.webmanifest sw.js icons dict _site/
           sed -i "s/__BUILD__/${GITHUB_SHA::12}/" _site/sw.js
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v5
