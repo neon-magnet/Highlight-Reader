@@ -209,17 +209,14 @@ main { max-width: 760px; margin: 0 auto; padding: 18px 16px 120px; }
 
 /* ---------- input panel ---------- */
 .lbl { display: block; font-weight: 700; margin: 0 0 6px; }
-textarea, input[type=email] {
+textarea {
   width: 100%; border: 1.5px solid var(--line); border-radius: 12px;
   background: var(--card); padding: 12px 14px;
 }
 textarea { min-height: 46vh; font-family: var(--en); font-size: 16px; line-height: 1.65; resize: vertical; }
-input[type=email] { min-height: 48px; font-size: 16px; }
-textarea:focus, input:focus { outline: none; border-color: var(--blue); }
+textarea:focus { outline: none; border-color: var(--blue); }
 .field { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
 .field .hint { margin-top: 8px; }
-.ok { color: light-dark(#2f7a12, #a5e36d); font-size: 13px; }
-.bad { color: var(--danger); font-size: 13px; }
 .import { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
 .imp-btn { padding: 0 10px; font-size: 14px; position: relative; }
 .imp-btn:has(input:disabled) { opacity: .45; cursor: default; }
@@ -233,7 +230,16 @@ textarea:focus, input:focus { outline: none; border-color: var(--blue); }
 .prog { height: 6px; background: var(--paper-2); border-radius: 99px; overflow: hidden; margin-top: 8px; }
 .prog i { display: block; height: 100%; width: 0; background: var(--blue); transition: width .2s; }
 textarea.drop { border-color: var(--blue); border-style: dashed; }
-.linkish {background: none; border: 0; color: var(--blue); text-decoration: underline; min-height: 44px; padding: 0 6px; font-size: 14px; }
+.c-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.c-links .btn { text-decoration: none; padding: 0 8px; font-size: 14px; }
+.ja-list { margin: 0; padding-left: 1.5em; font-size: 15px; line-height: 1.65; font-weight: 500; }
+.ja-list li { margin: 2px 0; }
+.ja-list li::marker { color: var(--muted); font-size: 12px; font-weight: 400; }
+.c-ja .linkish { min-height: 36px; padding: 0; font-size: 13px; }
+.form-note { margin-left: 4px; }
+.credits { margin: 0 0 8px; padding-left: 1.2em; font-size: 13px; color: var(--muted); line-height: 1.7; }
+.credits b { color: var(--ink); font-weight: 500; }
+.linkish { background: none; border: 0; color: var(--blue); text-decoration: underline; min-height: 44px; padding: 0 6px; font-size: 14px; }
 
 /* ---------- wordbook ---------- */
 .book-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -307,7 +313,7 @@ textarea.drop { border-color: var(--blue); border-style: dashed; }
 
 <main>
   <section class="panel" id="p-read" role="tabpanel">
-    <p class="hint">番号をタップで文の訳、単語を<b>長押し</b>で意味を表示（PCはダブルクリック）</p>
+    <p class="hint">単語を<b>長押し</b>で意味を表示（PCはダブルクリック）。番号をタップで読み上げ・訳の確認</p>
     <article id="reader" lang="en"></article>
   </section>
 
@@ -332,10 +338,15 @@ textarea.drop { border-color: var(--blue); border-style: dashed; }
     </div>
 
     <div class="field">
-      <label class="lbl" for="email">MyMemory 用のメールアドレス（任意）</label>
-      <input type="email" id="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
-      <div id="emailState" aria-live="polite"></div>
-      <p class="hint">文の訳に使っている無料の翻訳サービス「MyMemory」に、翻訳リクエストと一緒に送られます。入れておくと、1日に翻訳できる量が <b>5,000文字 → 50,000文字</b> に増えます。メールアドレスはこの端末の中にだけ保存され、それ以外の用途には使いません。</p>
+      <div class="lbl">辞書データについて</div>
+      <p class="hint">単語の意味はアプリに入っている辞書から引くので、通信量はわずかで、利用料もかかりません。文の訳は DeepL・Google 翻訳のサイトを開いて確かめます。</p>
+      <ul class="credits">
+        <li>英和：<b>EJDict-hand</b>（CC0／パブリックドメイン）</li>
+        <li>英英定義・変化形：<b>WordNet 3.0</b> — WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved.</li>
+        <li>発音記号：<b>CMU Pronouncing Dictionary</b> — Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.</li>
+        <li>画像の文字認識：<b>Tesseract.js</b>（Apache License 2.0）</li>
+      </ul>
+      <p class="hint"><a href="licenses.txt" target="_blank" rel="noopener">ライセンス全文</a></p>
     </div>
   </section>
 </main>
@@ -379,35 +390,8 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.add('hide'), 2600);
 }
 
-/* ================= cache (localStorage, LRU-ish) ================= */
-const CACHE_MAX = 400;
-let cache = store.get('cache', {});
-if (!cache || typeof cache !== 'object' || Array.isArray(cache)) cache = {};
-let cacheTimer;
-function cacheGet(k) {
-  const e = cache[k];
-  if (!e) return undefined;
-  e.t = Date.now();
-  return e.v;
-}
-function cacheSet(k, v) {
-  cache[k] = { v, t: Date.now() };
-  const keys = Object.keys(cache);
-  if (keys.length > CACHE_MAX) {
-    keys.sort((a, b) => cache[a].t - cache[b].t)
-        .slice(0, keys.length - CACHE_MAX).forEach(x => delete cache[x]);
-  }
-  clearTimeout(cacheTimer);
-  cacheTimer = setTimeout(saveCache, 400);
-}
-function saveCache() {
-  for (let i = 0; i < 6; i++) {
-    if (store.set('cache', cache)) return;
-    const keys = Object.keys(cache).sort((a, b) => cache[a].t - cache[b].t);
-    if (!keys.length) return;
-    keys.slice(0, Math.ceil(keys.length / 2)).forEach(x => delete cache[x]); // drop oldest half and retry
-  }
-}
+// remove data from the earlier API-based version
+try { localStorage.removeItem('hr.cache'); localStorage.removeItem('hr.email'); } catch (e) {}
 
 /* ================= state ================= */
 const SAMPLE = `# The Library of Small Habits
@@ -430,165 +414,131 @@ let words = store.get('words', []);
 if (!Array.isArray(words)) words = [];
 words = words.filter(w => w && typeof w.key === 'string');
 let fs = clamp(Number(store.get('fs', 18)) || 18, 15, 30);
-let email = store.get('email', '');
-if (typeof email !== 'string') email = '';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const persistWords = () => store.set('words', words);
 
 /* ================= errors ================= */
 class AppError extends Error {
   constructor(kind, detail) { super(kind); this.kind = kind; this.detail = detail; }
 }
-function errText(e, src) {
+function errText(e) {
   const kind = e && e.kind;
-  if (kind === 'quota') return src === 'tr'
-    ? 'MyMemory の1日の無料翻訳枠を使い切りました。「文章を入れる」でメールアドレスを設定すると上限が増えます（5,000→50,000文字）。または明日もう一度お試しください。'
-    : '辞書APIへのアクセスが一時的に多すぎます。少し待ってからもう一度お試しください。';
   if (kind === 'network') return navigator.onLine === false
-    ? 'オフラインです。インターネット接続を確認してください。'
-    : (src === 'tr' ? '翻訳サービスに接続できませんでした。' : '辞書サービスに接続できませんでした。') + '通信状況を確認して、もう一度お試しください。';
-  if (kind === 'http') return (src === 'tr' ? '翻訳サービス' : '辞書サービス') + 'でエラーが発生しました（HTTP ' + esc(e.detail) + '）。時間をおいてお試しください。';
-  if (kind === 'api') return '翻訳サービスがエラーを返しました：' + esc(e.detail || '不明なエラー');
-  if (kind === 'parse') return '受け取ったデータを読み取れませんでした。時間をおいてお試しください。';
+    ? 'オフラインです。この単語の辞書データはまだ端末にないため、インターネット接続が必要です。'
+    : '辞書データを読み込めませんでした。通信状況を確認して、もう一度お試しください。';
+  if (kind === 'http') return '辞書データの読み込みでエラーが発生しました（HTTP ' + esc(e.detail) + '）。時間をおいてお試しください。';
+  if (kind === 'parse') return '辞書データを読み取れませんでした。ページを再読み込みしてお試しください。';
   return '予期しないエラーが発生しました。';
 }
-async function getJSON(url) {
-  if (navigator.onLine === false) throw new AppError('network');
-  let res;
-  try { res = await fetch(url); } catch (e) { throw new AppError('network'); }
-  return res;
+
+/* ================= local dictionary (EJDict + WordNet + CMUdict) ================= */
+// dict/<first two letters>.json : word → { j: 和訳 " / " 区切り, p: IPA, d: [[pos, [defs]]], l: [base forms] }
+const POS_JA = { n: '名詞', v: '動詞', a: '形容詞', r: '副詞' };
+const shardCache = new Map();
+const shardOf = k => (/[a-z]/.test(k[0]) ? k[0] : '_') + (/[a-z]/.test(k[1] || '') ? k[1] : '_');
+
+function loadShard(s) {
+  if (!shardCache.has(s)) {
+    const p = (async () => {
+      if (navigator.onLine === false && !('caches' in window)) throw new AppError('network');
+      let res;
+      try { res = await fetch('dict/' + s + '.json'); } catch (e) { throw new AppError('network'); }
+      if (res.status === 404) return {};
+      if (!res.ok) throw new AppError('http', res.status);
+      try { return await res.json(); } catch (e) { throw new AppError('parse'); }
+    })();
+    shardCache.set(s, p);
+    p.catch(() => shardCache.delete(s));      // allow a retry after a failure
+  }
+  return shardCache.get(s);
+}
+async function entryOf(k) {
+  if (!k || !/^[a-z]/.test(k)) return null;
+  const sh = await loadShard(shardOf(k));
+  return Object.prototype.hasOwnProperty.call(sh, k) ? sh[k] : null;
 }
 
-/* ================= MyMemory translation ================= */
-const decoder = document.createElement('textarea');
-function decodeEntities(s) { decoder.innerHTML = s; return decoder.value; } // textarea parses as RCDATA → no elements created
-
-async function translate(src) {
-  const q = src.trim().slice(0, 500);
-  const key = 't:' + q;
-  const hit = cacheGet(key);
-  if (hit !== undefined) return hit;
-  let url = 'https://api.mymemory.translated.net/get?langpair=en%7Cja&q=' + encodeURIComponent(q);
-  if (EMAIL_RE.test(email)) url += '&de=' + encodeURIComponent(email);
-  const res = await getJSON(url);
-  if (res.status === 429) throw new AppError('quota');
-  if (!res.ok) throw new AppError('http', res.status);
-  let j;
-  try { j = await res.json(); } catch (e) { throw new AppError('parse'); }
-  const raw = (j && j.responseData && j.responseData.translatedText) || '';
-  const status = Number(j && j.responseStatus);
-  if (status === 429 || /MYMEMORY WARNING/i.test(raw) || /QUOTA/i.test(String(j && j.responseDetails || ''))) throw new AppError('quota');
-  if (status && status !== 200) throw new AppError('api', String(j.responseDetails || raw || status));
-  const out = decodeEntities(raw).trim();
-  if (!out) throw new AppError('parse');
-  cacheSet(key, out);
+// regular inflections (WordNet "morphy" rules + doubled consonants)
+const RULES = [
+  ['ies', 'y'], ['ses', 's'], ['xes', 'x'], ['zes', 'z'], ['ches', 'ch'], ['shes', 'sh'], ['es', 'e'], ['es', ''], ['s', ''],
+  ['men', 'man'], ['ied', 'y'], ['ed', 'e'], ['ed', ''], ['ing', 'e'], ['ing', ''],
+  ['ier', 'y'], ['iest', 'y'], ['er', 'e'], ['er', ''], ['est', 'e'], ['est', ''], ['ily', 'y'], ['ly', '']
+];
+function candidates(w) {
+  const out = [];
+  const add = s => { if (s && s.length >= 2 && s !== w && !out.includes(s)) out.push(s); };
+  for (const [suf, rep] of RULES) {
+    if (!w.endsWith(suf)) continue;
+    const stem = w.slice(0, -suf.length);
+    add(stem + rep);
+    if (!rep && /([b-df-hj-np-tv-z])\1$/.test(stem) && /^(ed|ing|er|est)$/.test(suf)) add(stem.slice(0, -1)); // stopped → stop
+  }
   return out;
 }
 
-/* ================= Free Dictionary ================= */
-const POS_JA = {
-  noun: '名詞', verb: '動詞', adjective: '形容詞', adverb: '副詞', pronoun: '代名詞',
-  preposition: '前置詞', conjunction: '接続詞', interjection: '間投詞', exclamation: '感嘆詞',
-  determiner: '限定詞', article: '冠詞', numeral: '数詞', number: '数詞', abbreviation: '略語',
-  prefix: '接頭辞', suffix: '接尾辞', particle: '小辞', 'proper noun': '固有名詞', symbol: '記号',
-  'auxiliary verb': '助動詞', 'modal verb': '助動詞', contraction: '短縮形', phrase: '句'
-};
-
-function variants(word) {
-  const w = word.toLowerCase().replace(/’/g, "'");
-  const out = [w];
-  const add = s => { if (s && s.length >= 2 && !out.includes(s)) out.push(s); };
-  const dbl = s => /([b-df-hj-np-tv-z])\1$/.test(s) ? s.slice(0, -1) : null;
-  if (/'s$/.test(w)) add(w.slice(0, -2));
-  if (/s'$/.test(w)) add(w.slice(0, -1));
-  if (/ies$/.test(w)) add(w.slice(0, -3) + 'y');
-  if (/(s|x|z|ch|sh|o)es$/.test(w)) add(w.slice(0, -2));
-  if (/[^s]s$/.test(w)) add(w.slice(0, -1));
-  if (/es$/.test(w)) add(w.slice(0, -2));
-  if (/ied$/.test(w)) add(w.slice(0, -3) + 'y');
-  if (/ed$/.test(w)) {
-    const b = w.slice(0, -2);
-    add(w.slice(0, -1)); add(b); add(dbl(b));
+function shapeResult(word, e, form, formEntry, ipa) {
+  return {
+    found: true,
+    word,
+    form: form || '',
+    formNote: formEntry && formEntry.j ? formEntry.j : '',
+    ipa: ipa || e.p || '',
+    ja: e.j ? e.j.split(' / ').map(s => s.trim()).filter(Boolean) : [],
+    meanings: (e.d || []).map(([pos, defs]) => ({ pos, defs }))
+  };
+}
+// irregular forms ("went" → "go") are stored with l: [base], usually without definitions of their own
+async function resolve(k, e, surfaceIpa) {
+  if (e.l && e.l.length && !e.d) {
+    const base = e.l[0];
+    const be = await entryOf(base);
+    if (be) return shapeResult(base, be, k, e, e.p || surfaceIpa);
   }
-  if (/ing$/.test(w)) {
-    const b = w.slice(0, -3);
-    add(b); add(b + 'e'); add(dbl(b));
-  }
-  return out.slice(0, 6);
+  return shapeResult(k, e, '', null, surfaceIpa);
 }
 
-function parseDict(entries) {
-  const pick = arr => arr.find(p => /-us\.mp3/i.test(p.audio || '')) || arr[0];
-  const ph = entries.flatMap(e => e.phonetics || []);
-  const withAudio = ph.filter(p => p && p.audio);
-  const aud = pick(withAudio);
-  let audio = aud ? String(aud.audio) : '';
-  if (audio.startsWith('//')) audio = 'https:' + audio;
-  audio = audio.replace(/^http:\/\//i, 'https://');
-  if (!/^https:\/\//i.test(audio)) audio = '';
-  const usText = ph.find(p => p && p.text && /-us\.mp3/i.test(p.audio || ''));
-  const ipa = (usText && usText.text) || (entries.find(e => e.phonetic) || {}).phonetic || ((ph.find(p => p && p.text) || {}).text) || '';
-  const map = new Map();
-  for (const e of entries) for (const m of (e.meanings || [])) {
-    const pos = String(m.partOfSpeech || '').toLowerCase();
-    if (!map.has(pos)) map.set(pos, []);
-    const list = map.get(pos);
-    for (const d of (m.definitions || [])) if (d && d.definition && list.length < 3) list.push(String(d.definition));
+async function lookup(surface) {
+  const w = surface.toLowerCase().replace(/’/g, "'");
+  const base = w.replace(/'s$/, '').replace(/s'$/, 's');
+  // entries holding only "p" are inflected forms kept for their own pronunciation ("walked" /wɔkt/)
+  const real = e => e && (e.j || e.d || e.l);
+  let surfaceIpa = '';
+  let e = await entryOf(w);
+  if (real(e)) return resolve(w, e);
+  if (e && e.p) surfaceIpa = e.p;
+  if (base !== w) {
+    e = await entryOf(base);
+    if (real(e)) return resolve(base, e, surfaceIpa);
+    if (e && e.p) surfaceIpa = surfaceIpa || e.p;
   }
-  const meanings = [...map].filter(([, d]) => d.length).slice(0, 4).map(([pos, defs]) => ({ pos, defs }));
-  return { found: true, word: String(entries[0].word || ''), ipa: String(ipa), audio, meanings };
-}
-
-async function dictOne(w) {
-  const key = 'd:' + w;
-  const hit = cacheGet(key);
-  if (hit !== undefined) return hit;
-  const res = await getJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(w));
-  if (res.status === 404) { const r = { found: false }; cacheSet(key, r); return r; }
-  if (res.status === 429) throw new AppError('quota');
-  if (!res.ok) throw new AppError('http', res.status);
-  let j;
-  try { j = await res.json(); } catch (e) { throw new AppError('parse'); }
-  if (!Array.isArray(j) || !j.length) { const r = { found: false }; cacheSet(key, r); return r; }
-  const r = parseDict(j);
-  cacheSet(key, r);
-  return r;
-}
-
-async function lookup(word) {
-  for (const c of variants(word)) {
-    const r = await dictOne(c);
-    if (r.found) return r;
+  for (const c of candidates(base)) {
+    const ce = await entryOf(c);
+    if (real(ce)) {
+      const r = await resolve(c, ce, surfaceIpa);
+      r.form = r.form || base;
+      return r;
+    }
   }
   return { found: false };
 }
 
-/* ================= speech ================= */
-function tts(word) {
+/* ================= speech (device text-to-speech, en-US) ================= */
+function tts(textToSay, rate) {
   if (!('speechSynthesis' in window)) { toast('この環境では音声を再生できません'); return; }
   try {
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(word);
-    u.lang = 'en-US'; u.rate = 0.9;
+    const u = new SpeechSynthesisUtterance(textToSay);
+    u.lang = 'en-US'; u.rate = rate || 0.9;
     const vs = speechSynthesis.getVoices();
-    const v = vs.find(x => x.lang === 'en-US') || vs.find(x => /^en/i.test(x.lang));
+    const v = vs.find(x => x.lang === 'en-US' && x.localService) || vs.find(x => x.lang === 'en-US') || vs.find(x => /^en/i.test(x.lang));
     if (v) u.voice = v;
     speechSynthesis.speak(u);
   } catch (e) { toast('音声を再生できませんでした'); }
 }
-function speak(word, audioUrl) {
-  if (!audioUrl) { tts(word); return; }
-  let fell = false;
-  const fallback = () => { if (!fell) { fell = true; tts(word); } };
-  try {
-    const a = new Audio(audioUrl);
-    a.onerror = fallback;
-    const p = a.play();
-    if (p && p.catch) p.catch(fallback);
-  } catch (e) { fallback(); }
-}
 
+/* ================= external translators (links only, no API) ================= */
+const deeplUrl = s => 'https://www.deepl.com/translator#en/ja/' + encodeURIComponent(s).replace(/%2F/g, '%5C%2F');
+const googleUrl = s => 'https://translate.google.com/?sl=en&tl=ja&op=translate&text=' + encodeURIComponent(s);
 /* ================= text parsing ================= */
 function parseBlocks(src) {
   const norm = src.replace(/\r\n?/g, '\n');
@@ -767,26 +717,18 @@ function openSentence(i) {
   el.classList.add('on');
   btn.setAttribute('aria-pressed', 'true');
   const html =
-    '<div class="c-head"><div class="c-title">文 ' + (i + 1) + '</div><button class="icon-btn close" data-act="close" aria-label="閉じる">×</button></div>' +
+    '<div class="c-head"><div class="c-title">文 ' + (i + 1) + '</div>' +
+    '<button class="icon-btn" data-act="say" aria-label="この文を読み上げる">🔊</button>' +
+    '<button class="icon-btn close" data-act="close" aria-label="閉じる">×</button></div>' +
     '<p class="c-en" lang="en">' + esc(s) + '</p>' +
-    '<div class="c-label">日本語訳</div><div class="c-ja" data-slot="ja">' + SK(2) + '</div>' +
-    (s.length > 500 ? '<div class="c-note">※ 500文字を超えるため、先頭500文字だけを翻訳しています</div>' : '') +
-    '<div class="c-src">出典：機械翻訳（MyMemory）</div>';
-  const id = openCard(el, 'sent', html, () => { el.classList.remove('on'); btn.setAttribute('aria-pressed', 'false'); });
-  cs.retry = () => loadSentence(id, s);
-  loadSentence(id, s);
-}
-function loadSentence(id, s) {
-  slot('ja').innerHTML = SK(2);
-  translate(s).then(t => {
-    if (!live(id)) return;
-    slot('ja').textContent = t;
-    positionCard(true);
-  }).catch(e => {
-    if (!live(id)) return;
-    slot('ja').innerHTML = errHtml(errText(e, 'tr'), 'retry');
-    positionCard(true);
-  });
+    '<div class="c-label">訳を確かめる</div>' +
+    '<div class="c-links">' +
+      '<a class="btn soft" href="' + esc(deeplUrl(s)) + '" target="_blank" rel="noopener noreferrer">DeepLで見る ↗</a>' +
+      '<a class="btn soft" href="' + esc(googleUrl(s)) + '" target="_blank" rel="noopener noreferrer">Google翻訳で見る ↗</a>' +
+    '</div>' +
+    '<div class="c-note">別のタブ（アプリ）で開きます。まず自分で訳してから確かめるのがおすすめです。</div>';
+  openCard(el, 'sent', html, () => { el.classList.remove('on'); btn.setAttribute('aria-pressed', 'false'); });
+  cs.sentence = s;
 }
 
 /* ---- word card ---- */
@@ -797,10 +739,11 @@ function contextOf(el) {
   return h ? h.textContent : '';
 }
 
+const JA_SHOW = 6;
 function openWord(el) {
   const surface = el.textContent.replace(/’/g, "'");
   const key = normWord(surface);
-  const d = { surface, key, ctx: contextOf(el), ja: null, dict: null };
+  const d = { surface, key, ctx: contextOf(el), dict: null };
   el.classList.add('hl');
   const html =
     '<div class="c-head"><div class="c-word" lang="en"><mark>' + esc(surface) + '</mark></div>' +
@@ -808,75 +751,77 @@ function openWord(el) {
     '<button class="icon-btn close" data-act="close" aria-label="閉じる">×</button></div>' +
     '<div class="c-ipa" data-slot="ipa"><span class="sk inl" style="width:6em"></span></div>' +
     '<div class="c-lemma" data-slot="lemma"></div>' +
-    '<div class="c-sec"><div class="c-label">日本語訳</div><div class="c-ja" data-slot="ja">' + SK(1) + '</div></div>' +
-    '<div class="c-sec"><div class="c-label">英英定義</div><div data-slot="defs">' + SK(3) + '</div></div>' +
+    '<div data-slot="body"><div class="c-sec"><div class="c-label">日本語訳</div>' + SK(2) + '</div>' +
+    '<div class="c-sec"><div class="c-label">英英定義</div>' + SK(3) + '</div></div>' +
     '<div class="c-foot"><button class="btn" data-act="save"></button></div>';
   const id = openCard(el, 'word', html, () => el.classList.remove('hl'));
   cs.word = d;
-  cs.retry = () => loadWord(id, d, true);
+  cs.retry = () => loadWord(id, d);
   updateSaveBtn();
-  loadWord(id, d, false);
+  loadWord(id, d);
 }
 
-function loadWord(id, d, isRetry) {
-  // translation and dictionary run in parallel
-  if (!isRetry || d.ja == null) {
-    slot('ja').innerHTML = SK(1);
-    translate(d.surface).then(t => {
-      d.ja = t;
-      if (!live(id)) return;
-      slot('ja').textContent = t;
-      syncSaved(d);
-      positionCard(false);
-    }).catch(e => {
-      if (!live(id)) return;
-      slot('ja').innerHTML = errHtml(errText(e, 'tr'), 'retry');
-      positionCard(false);
-    });
-  }
-  if (!isRetry || d.dict == null) {
-    slot('defs').innerHTML = SK(3);
-    slot('ipa').innerHTML = '<span class="sk inl" style="width:6em"></span>';
-    lookup(d.surface).then(r => {
-      d.dict = r;
-      if (!live(id)) return;
-      fillDict(d);
-      syncSaved(d);
-      positionCard(false);
-    }).catch(e => {
-      if (!live(id)) return;
-      slot('ipa').textContent = '';
-      slot('defs').innerHTML = errHtml(errText(e, 'dict'), 'retry');
-      positionCard(false);
-    });
-  }
+function loadWord(id, d) {
+  lookup(d.surface).then(r => {
+    d.dict = r;
+    if (!live(id)) return;
+    fillDict(d);
+    syncSaved(d);
+    positionCard(true);
+  }).catch(e => {
+    if (!live(id)) return;
+    slot('ipa').textContent = '';
+    slot('body').innerHTML = '<div class="c-sec">' + errHtml(errText(e), 'retry') + '</div>';
+    positionCard(true);
+  });
+}
+
+function jaList(items, all) {
+  const show = all ? items : items.slice(0, JA_SHOW);
+  return '<ol class="ja-list">' + show.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>' +
+    (!all && items.length > JA_SHOW ? '<button class="linkish" data-act="more-ja">すべての訳を見る（' + items.length + '）</button>' : '');
 }
 
 function fillDict(d) {
   const r = d.dict;
   if (!r.found) {
     slot('ipa').textContent = '';
-    slot('defs').innerHTML = '<p class="muted" style="margin:0">辞書に見つかりませんでした（固有名詞や特殊な変化形の可能性があります）。</p>';
+    slot('body').innerHTML = '<div class="c-sec"><p class="muted" style="margin:0">辞書に見つかりませんでした（固有名詞や特殊な変化形の可能性があります）。</p></div>';
     return;
   }
   slot('ipa').textContent = r.ipa || '';
-  if (r.word && r.word.toLowerCase() !== d.key) slot('lemma').innerHTML = '見出し語：<b lang="en">' + esc(r.word) + '</b>';
-  slot('defs').innerHTML = r.meanings.length ? r.meanings.map(m =>
-    '<div class="pos"><span class="pos-tag">' + esc(POS_JA[m.pos] || m.pos || '—') + '</span><ol lang="en">' +
-    m.defs.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>').join('')
-    : '<p class="muted" style="margin:0">定義がありません。</p>';
+  if (r.word !== d.key) {
+    slot('lemma').innerHTML = '見出し語：<b lang="en">' + esc(r.word) + '</b>' +
+      (r.formNote ? '<span class="form-note">（' + esc(r.form) + '：' + esc(r.formNote) + '）</span>' : '');
+  }
+  slot('body').innerHTML =
+    '<div class="c-sec"><div class="c-label">日本語訳</div><div class="c-ja" data-slot="ja">' +
+      (r.ja.length ? jaList(r.ja, false) : '<p class="muted" style="margin:0">英和辞書には載っていません。</p>') + '</div></div>' +
+    '<div class="c-sec"><div class="c-label">英英定義</div>' +
+      (r.meanings.length ? r.meanings.map(m =>
+        '<div class="pos"><span class="pos-tag">' + esc(POS_JA[m.pos] || m.pos) + '</span><ol lang="en">' +
+        m.defs.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>').join('')
+      : '<p class="muted" style="margin:0">英英定義はありません。</p>') + '</div>';
+}
+
+// short Japanese gloss for the wordbook: first few senses, without grammar labels
+function shortJa(r) {
+  const out = [];
+  for (const x of r.ja) {
+    const t = x.replace(/《[^》]*》|〈[CU]〉|\{[^}]*\}/g, '').trim();
+    if (t && !out.includes(t)) out.push(t);
+    if (out.length >= 3) break;
+  }
+  return out.join(' / ').slice(0, 90);
 }
 
 function findWord(key) { return words.find(w => w.key === key); }
 function syncSaved(d) {
   const w = findWord(d.key);
-  if (!w) return;
-  if (d.ja && !w.ja) w.ja = d.ja;
-  if (d.dict && d.dict.found) {
-    if (!w.ipa) w.ipa = d.dict.ipa;
-    if (!w.audio) w.audio = d.dict.audio;
-    if (!w.lemma) w.lemma = d.dict.word;
-  }
+  if (!w || !d.dict || !d.dict.found) return;
+  if (!w.ja) w.ja = shortJa(d.dict);
+  if (!w.ipa) w.ipa = d.dict.ipa;
+  if (!w.lemma) w.lemma = d.dict.word;
   persistWords();
 }
 function updateSaveBtn() {
@@ -892,14 +837,13 @@ function toggleSave(d) {
     words.splice(i, 1);
     toast('単語帳から外しました');
   } else {
-    const found = d.dict && d.dict.found;
+    const r = d.dict && d.dict.found ? d.dict : null;
     words.unshift({
       key: d.key,
-      word: found ? d.surface.toLowerCase() : d.surface,
-      lemma: found ? d.dict.word : '',
-      ipa: found ? d.dict.ipa : '',
-      audio: found ? d.dict.audio : '',
-      ja: d.ja || '',
+      word: r ? d.surface.toLowerCase() : d.surface,
+      lemma: r && r.word !== d.key ? r.word : '',
+      ipa: r ? r.ipa : '',
+      ja: r ? shortJa(r) : '',
       sentence: d.ctx,
       learned: false,
       at: Date.now()
@@ -919,9 +863,11 @@ card.addEventListener('click', e => {
   if (act === 'close') closeCard();
   else if (act === 'retry' && cs.retry) cs.retry();
   else if (act === 'save' && cs.word) toggleSave(cs.word);
-  else if (act === 'speak' && cs.word) {
-    const r = cs.word.dict;
-    speak(r && r.found && r.word ? r.word : cs.word.surface, r && r.found ? r.audio : '');
+  else if (act === 'say' && cs.sentence) tts(cs.sentence, 0.85);
+  else if (act === 'speak' && cs.word) tts(cs.word.surface);
+  else if (act === 'more-ja' && cs.word && cs.word.dict) {
+    slot('ja').innerHTML = jaList(cs.word.dict.ja, true);
+    positionCard(false);
   }
 });
 
@@ -1034,16 +980,6 @@ $('#go').addEventListener('click', () => {
 $('#clear').addEventListener('click', () => { src.value = ''; src.focus(); });
 $('#sample').addEventListener('click', () => { src.value = SAMPLE; });
 
-const emailIn = $('#email');
-emailIn.value = email;
-function emailStatus() {
-  const st = $('#emailState');
-  if (!email) st.innerHTML = '';
-  else if (EMAIL_RE.test(email)) st.innerHTML = '<span class="ok">✓ 設定済み（1日50,000文字まで）</span>';
-  else st.innerHTML = '<span class="bad">メールアドレスの形式が正しくありません（このままでは送信されません）</span>';
-}
-emailIn.addEventListener('input', () => { email = emailIn.value.trim(); store.set('email', email); emailStatus(); });
-emailStatus();
 
 /* ================= import: text file / image OCR ================= */
 const impState = $('#impState');
@@ -1256,7 +1192,7 @@ book.addEventListener('click', e => {
   const w = key ? findWord(key) : null;
   switch (act) {
     case 'test': startTest(); break;
-    case 'speak': if (w) speak(w.lemma || w.word, w.audio); break;
+    case 'speak': if (w) tts(w.word); break;
     case 'del':
       words = words.filter(x => x.key !== key);
       persistWords(); updateCount(); markSaved(); renderBook();

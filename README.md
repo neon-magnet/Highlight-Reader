@@ -1,10 +1,30 @@
 # Highlight Reader
 
-英文読解を練習するための、スマホ向け Web アプリです。`index.html` ひとつで動き、ビルドは必要ありません。
+英文読解を練習するための、スマホ向け Web アプリです。ビルドは不要で、`index.html` と辞書データ（`dict/`）を静的に配信するだけで動きます。
 
-- **読む**：文番号をタップすると文の訳、単語を長押し（PC はダブルクリック）すると意味が出ます
+- **読む**：単語を長押し（PC はダブルクリック）すると、発音記号・和訳・英英定義を表示します。文番号をタップすると、その文の読み上げや、DeepL・Google 翻訳での確認ができます
 - **単語帳**：保存した単語の一覧と、まだ覚えていない単語のテスト
-- **文章を入れる**：英文の貼り付けと、MyMemory 用のメールアドレス（任意）の設定
+- **文章を入れる**：英文の貼り付け、テキストファイルの読み込み、画像からの文字読み取り（Tesseract.js、端末内で処理）
 
-訳は MyMemory、単語の意味は Free Dictionary API から取得します。
-データはすべてブラウザの localStorage に保存します。
+翻訳や辞書の外部APIは使わないので、利用料はかかりません。
+
+## 辞書データ
+
+`dict/*.json` は次のデータから `tools/build-dict.mjs` で生成しています（ライセンスは `licenses.txt`）。
+
+| 用途 | データ | ライセンス |
+|---|---|---|
+| 和訳 | [EJDict-hand](https://github.com/kujirahand/EJDict) | CC0 |
+| 英英定義・不規則変化 | WordNet 3.0（npm `wndb-with-exceptions`） | WordNet License (Princeton) |
+| 発音記号 | [CMUdict](https://github.com/cmusphinx/cmudict) | BSD 2-Clause |
+
+作り直す場合：
+
+```sh
+git clone --depth 1 https://github.com/kujirahand/EJDict.git /tmp/EJDict
+git clone --depth 1 https://github.com/cmusphinx/cmudict.git /tmp/cmudict
+(cd /tmp && npm pack wndb-with-exceptions && mkdir -p wn && tar xzf wndb-with-exceptions-*.tgz -C wn \
+  && mkdir -p wn/db && tar xzf wn/package/WNdb-3.0.tar.gz -C wn/db)
+node tools/build-dict.mjs --ejdict /tmp/EJDict/src --wordnet /tmp/wn/db/dict \
+  --exc /tmp/wn/package/data --cmudict /tmp/cmudict/cmudict.dict --out dict
+```
