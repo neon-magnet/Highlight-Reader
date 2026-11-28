@@ -9,7 +9,14 @@
 <meta name="theme-color" content="#17181a" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;0,7..72,700;1,7..72,400&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;0,7..72,700;1,7..72,400&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" crossorigin="anonymous">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Highlight">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 :root {
   color-scheme: light dark;
@@ -239,6 +246,12 @@ textarea.drop { border-color: var(--blue); border-style: dashed; }
 .form-note { margin-left: 4px; }
 .credits { margin: 0 0 8px; padding-left: 1.2em; font-size: 13px; color: var(--muted); line-height: 1.7; }
 .credits b { color: var(--ink); font-weight: 500; }
+.off-state { font-size: 14px; margin: 0 0 10px; }
+.off-state.ok { color: light-dark(#2f7a12, #a5e36d); font-weight: 700; }
+#dictProg { margin: 10px 0 0; }
+.install { margin-top: 18px; padding: 12px 14px; border-radius: 12px; background: var(--paper-2); font-size: 14px; }
+.install p { margin: 0 0 8px; }
+.install p:last-child { margin: 0; }
 .linkish { background: none; border: 0; color: var(--blue); text-decoration: underline; min-height: 44px; padding: 0 6px; font-size: 14px; }
 
 /* ---------- wordbook ---------- */
@@ -335,6 +348,18 @@ textarea.drop { border-color: var(--blue); border-style: dashed; }
       <button class="btn" id="go">この文章で読む</button>
       <button class="btn ghost" id="clear">クリア</button>
       <button class="linkish" id="sample">サンプル英文を入れる</button>
+    </div>
+
+    <div class="field" id="offline" hidden>
+      <div class="lbl">オフラインで使う</div>
+      <p class="hint">一度引いた単語は自動で端末に保存されます。辞書をまとめてダウンロードしておくと、電波がない場所でもすべての単語を引けます。</p>
+      <div id="dictState" class="off-state" aria-live="polite"></div>
+      <div class="row">
+        <button class="btn" id="dictDl">辞書をまとめてダウンロード</button>
+        <button class="btn ghost" id="dictCancel" hidden>中止</button>
+      </div>
+      <div class="prog" id="dictProg" hidden><i></i></div>
+      <div id="installBox" class="install" hidden></div>
     </div>
 
     <div class="field">
@@ -947,7 +972,7 @@ function showTab(name) {
   for (const k in panels) panels[k].hidden = k !== name;
   $$('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
   if (name === 'book') renderBook();
-  if (name === 'input') { $('#src').value = $('#src').value || text; }
+  if (name === 'input') { $('#src').value = $('#src').value || text; if (offlineOk && !dl) showDictState(); }
   window.scrollTo(0, 0);
 }
 $$('.tab').forEach(t => t.addEventListener('click', () => showTab(t.dataset.tab)));
@@ -1210,6 +1235,138 @@ book.addEventListener('click', e => {
     case 'endtest': test = null; renderBook(); break;
   }
 });
+
+/* ================= offline (service worker + dictionary download) ================= */
+const DICT_CACHE = 'hr-dict';
+const offlineOk = 'serviceWorker' in navigator && 'caches' in window && /^https?:$/.test(location.protocol);
+let dictIdx = null, dl = null;
+
+async function getDictIndex() {
+  if (dictIdx) return dictIdx;
+  const res = await fetch('dict/index.json', { cache: 'no-cache' });
+  if (!res.ok) throw new Error('index');
+  return (dictIdx = await res.json());
+}
+async function cachedShards() {
+  const c = await caches.open(DICT_CACHE);
+  const have = new Set((await c.keys()).map(r => r.url.split('/').pop()));
+  return dictIdx.shards.filter(s => have.has(s + '.json'));
+}
+const mb = n => (n / 1048576).toFixed(1) + 'MB';
+
+async function showDictState() {
+  const st = $('#dictState');
+  try {
+    await getDictIndex();
+    const n = (await cachedShards()).length, total = dictIdx.shards.length;
+    const done = n >= total;
+    st.className = 'off-state' + (done ? ' ok' : '');
+    st.textContent = done
+      ? '✓ 辞書はすべて端末に保存済みです。オフラインでも使えます。'
+      : '端末に保存済み：' + n + ' / ' + total + ' ファイル（全体 約' + mb(dictIdx.bytes) + '）';
+    $('#dictDl').hidden = done || !!dl;
+    $('#dictDl').textContent = n ? '残りをダウンロード' : '辞書をまとめてダウンロード（約' + mb(dictIdx.bytes) + '）';
+    store.set('dictFull', done ? dictIdx.version : '');
+  } catch (e) {
+    st.className = 'off-state';
+    st.textContent = navigator.onLine === false ? 'オフラインのため、保存状況を確認できません。' : '保存状況を確認できませんでした。';
+  }
+}
+
+async function downloadDict() {
+  if (dl) return;
+  const job = dl = { cancelled: false };
+  const prog = $('#dictProg'), bar = prog.querySelector('i');
+  $('#dictDl').hidden = true; $('#dictCancel').hidden = false; prog.hidden = false;
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    await getDictIndex();
+    const cache = await caches.open(DICT_CACHE);
+    const have = new Set(await cachedShards());
+    const todo = dictIdx.shards.filter(s => !have.has(s));
+    const total = dictIdx.shards.length;
+    let done = total - todo.length, failed = 0;
+    const tick = () => {
+      bar.style.width = Math.round(done / total * 100) + '%';
+      $('#dictState').className = 'off-state';
+      $('#dictState').textContent = 'ダウンロード中… ' + done + ' / ' + total;
+    };
+    tick();
+    const worker = async () => {
+      while (todo.length && !job.cancelled) {
+        const s = todo.shift();
+        const url = new URL('dict/' + s + '.json', location.href).href;
+        try {
+          const res = await fetch(url, { cache: 'no-cache' });
+          if (!res.ok) throw new Error(res.status);
+          await cache.put(url, res);
+          done++;
+        } catch (e) { failed++; }
+        tick();
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    if (job.cancelled) toast('ダウンロードを中止しました（保存済みの分は残ります）');
+    else if (failed) toast(failed + '個のファイルを保存できませんでした。通信状況を確認して、もう一度お試しください。');
+    else toast('辞書のダウンロードが完了しました');
+  } catch (e) {
+    toast(e && e.name === 'QuotaExceededError' ? '端末の空き容量が足りません' : 'ダウンロードできませんでした。通信状況を確認してください。');
+  } finally {
+    dl = null;
+    $('#dictCancel').hidden = true; prog.hidden = true;
+    showDictState();
+  }
+}
+
+// when the dictionary data is rebuilt, drop the old copy (and re-download if it was complete)
+async function checkDictVersion() {
+  try {
+    const prev = store.get('dictVer', '');
+    const wasFull = store.get('dictFull', '');
+    await getDictIndex();
+    if (prev && prev !== dictIdx.version) {
+      const c = await caches.open(DICT_CACHE);
+      await Promise.all((await c.keys()).filter(r => !/\/dict\/index\.json$/.test(r.url)).map(r => c.delete(r)));
+      shardCache.clear();
+      if (wasFull) downloadDict();
+    }
+    store.set('dictVer', dictIdx.version);
+  } catch (e) { /* offline: keep what we have */ }
+}
+
+// "add to home screen"
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function showInstall() {
+  const box = $('#installBox');
+  if (standalone()) { box.hidden = true; return; }
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (installEvt) {
+    box.innerHTML = '<p>ホーム画面に追加すると、アプリのように全画面で開けます。</p><button class="btn soft" data-act="install">アプリとして追加</button>';
+  } else if (ios) {
+    box.innerHTML = '<p>ホーム画面に追加すると、アプリのように全画面で開けます。</p><p>Safari の共有ボタン（□↑）→「ホーム画面に追加」</p>';
+  } else { box.hidden = true; return; }
+  box.hidden = false;
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; showInstall(); });
+window.addEventListener('appinstalled', () => { installEvt = null; showInstall(); toast('ホーム画面に追加しました'); });
+$('#installBox').addEventListener('click', async e => {
+  if (!e.target.closest('[data-act="install"]') || !installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (x) {}
+  installEvt = null; showInstall();
+});
+
+if (offlineOk) {
+  $('#offline').hidden = false;
+  $('#dictDl').addEventListener('click', downloadDict);
+  $('#dictCancel').addEventListener('click', () => { if (dl) dl.cancelled = true; });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    checkDictVersion().then(showDictState);
+  });
+  showInstall();
+}
 
 /* ================= init ================= */
 syncBar();

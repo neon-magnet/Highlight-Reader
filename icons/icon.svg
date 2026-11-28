@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#fbfaf5"/>
+  <g stroke="#e3dfd2" stroke-width="6">
+    <line x1="96" y1="150" x2="416" y2="150"/>
+    <line x1="96" y1="384" x2="416" y2="384"/>
+  </g>
+  <path d="M104 268 Q110 250 140 250 L384 244 Q414 244 410 270 L404 318 Q400 336 372 336 L138 340 Q106 340 104 318 Z" fill="#c8f41e" opacity=".9"/>
+  <text x="256" y="320" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="190" fill="#1c1b19">Aa</text>
+  <rect x="150" y="352" width="212" height="10" rx="5" fill="#1f5fd6"/>
+</svg>

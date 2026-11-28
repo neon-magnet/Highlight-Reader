@@ -14,6 +14,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => {
   if (v.startsWith('--')) a.push([v.slice(2), all[i + 1]]);
@@ -219,10 +220,18 @@ for (const [k, e] of [...entries].sort(([a], [b]) => (a < b ? -1 : 1))) {
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 let bytes = 0;
+const hash = crypto.createHash('sha1');
 for (const [s, obj] of shards) {
   const json = JSON.stringify(obj);
-  bytes += json.length;
+  bytes += Buffer.byteLength(json);
+  hash.update(s).update(json);
   fs.writeFileSync(path.join(OUT, s + '.json'), json);
 }
+// list of shards for the app's "download for offline" button; version changes whenever data changes
+fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({
+  version: hash.digest('hex').slice(0, 12),
+  bytes,
+  shards: [...shards.keys()].sort()
+}));
 console.log(`EJDict headwords: ${ejCount}, WordNet lemma/pos: ${wnCount}, IPA: ${ipaCount} (inflected forms: ${formIpa}), irregular forms: ${lemmasOf.size}`);
 console.log(`words: ${entries.size}, shards: ${shards.size}, total: ${(bytes / 1048576).toFixed(1)} MB`);

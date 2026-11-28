@@ -23,7 +23,11 @@ jobs:
         with:
           enablement: true
       - name: Collect site files
-        run: mkdir _site && cp -r index.html licenses.txt dict _site/ && touch _site/.nojekyll
+        run: |
+          mkdir _site
+          cp -r index.html licenses.txt manifest.webmanifest sw.js icons dict _site/
+          sed -i "s/__BUILD__/${GITHUB_SHA::12}/" _site/sw.js
+          touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
