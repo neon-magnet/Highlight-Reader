@@ -220,7 +220,20 @@ textarea:focus, input:focus { outline: none; border-color: var(--blue); }
 .field .hint { margin-top: 8px; }
 .ok { color: light-dark(#2f7a12, #a5e36d); font-size: 13px; }
 .bad { color: var(--danger); font-size: 13px; }
-.linkish { background: none; border: 0; color: var(--blue); text-decoration: underline; min-height: 44px; padding: 0 6px; font-size: 14px; }
+.import { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.imp-btn { padding: 0 10px; font-size: 14px; position: relative; }
+.imp-btn:has(input:disabled) { opacity: .45; cursor: default; }
+.imp-btn:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.imp-state {
+  border: 1px solid var(--line); background: var(--card); border-radius: 12px;
+  padding: 10px 12px; margin: 4px 0 10px; font-size: 14px;
+}
+.imp-state .row { justify-content: space-between; flex-wrap: nowrap; }
+.imp-state .btn { min-height: 36px; font-size: 13px; padding: 0 12px; flex: none; }
+.prog { height: 6px; background: var(--paper-2); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+.prog i { display: block; height: 100%; width: 0; background: var(--blue); transition: width .2s; }
+textarea.drop { border-color: var(--blue); border-style: dashed; }
+.linkish {background: none; border: 0; color: var(--blue); text-decoration: underline; min-height: 44px; padding: 0 6px; font-size: 14px; }
 
 /* ---------- wordbook ---------- */
 .book-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -301,8 +314,16 @@ textarea:focus, input:focus { outline: none; border-color: var(--blue); }
   <section class="panel" id="p-book" role="tabpanel" hidden></section>
 
   <section class="panel" id="p-input" role="tabpanel" hidden>
+    <div class="lbl">ファイルから入れる</div>
+    <div class="import">
+      <label class="btn soft imp-btn">📄 テキストファイル<input type="file" id="txtFile" accept=".txt,.md,.text,text/plain,text/markdown" hidden></label>
+      <label class="btn soft imp-btn">📷 画像から読み取る<input type="file" id="imgFile" accept="image/*" hidden></label>
+    </div>
+    <div id="impState" class="imp-state" aria-live="polite" hidden></div>
+    <p class="hint">画像の文字はこの端末の中で読み取ります（英語のみ）。初回だけ文字認識用のデータ（数MB）をダウンロードします。読み取り結果は下の欄に入るので、間違いを直してから「この文章で読む」を押してください。</p>
+
     <label class="lbl" for="src">英文を貼り付け</label>
-    <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" lang="en" placeholder="Paste English text here…"></textarea>
+    <textarea id="src"spellcheck="false" autocapitalize="off" autocomplete="off" lang="en" placeholder="Paste English text here…"></textarea>
     <p class="hint" style="margin-top:8px">空行で段落を分けます。先頭が <b>#</b> の行は見出しになります。</p>
     <div class="row">
       <button class="btn" id="go">この文章で読む</button>
@@ -1023,6 +1044,139 @@ function emailStatus() {
 }
 emailIn.addEventListener('input', () => { email = emailIn.value.trim(); store.set('email', email); emailStatus(); });
 emailStatus();
+
+/* ================= import: text file / image OCR ================= */
+const impState = $('#impState');
+const txtFile = $('#txtFile'), imgFile = $('#imgFile');
+let ocr = null; // { worker, cancelled }
+
+function setImp(html) { impState.hidden = !html; impState.innerHTML = html || ''; }
+function impBusy(b) { txtFile.disabled = b; imgFile.disabled = b; }
+function putText(t, label) {
+  const v = t.replace(/^﻿/, '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
+  if (!v) { setImp('<p class="err">⚠ ' + esc(label) + 'から文字が見つかりませんでした。</p>'); return false; }
+  src.value = v;
+  src.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+
+async function importText(file) {
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { setImp('<p class="err">⚠ ファイルが大きすぎます（2MBまで）。</p>'); return; }
+  try {
+    const t = await file.text();
+    if (/\u0000/.test(t)) { setImp('<p class="err">⚠ テキストファイルではないようです。.txt ファイルを選んでください。</p>'); return; }
+    if (putText(t, 'ファイル')) { setImp(''); toast('「' + file.name + '」を読み込みました'); }
+  } catch (e) {
+    setImp('<p class="err">⚠ ファイルを読み込めませんでした。</p>');
+  }
+}
+
+const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+let tessLoading = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve();
+  if (tessLoading) return tessLoading;
+  tessLoading = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = TESS_URL; s.async = true; s.crossOrigin = 'anonymous';
+    s.onload = () => window.Tesseract ? res() : rej(new Error('load'));
+    s.onerror = () => { tessLoading = null; s.remove(); rej(new Error('load')); };
+    document.head.appendChild(s);
+  });
+  return tessLoading;
+}
+
+// shrink big photos so recognition stays fast on phones
+async function prepImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const MAX = 2400;
+    const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function tidyOcr(t) {
+  return t
+    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+    .replace(/(\w)-\n(\w)/g, '$1$2')        // re-join words hyphenated at line ends
+    .replace(/\n{3,}/g, '\n\n');
+}
+
+const OCR_STEP = {
+  'loading tesseract core': '文字認識の準備中…', 'initializing tesseract': '文字認識の準備中…',
+  'loading language traineddata': '英語の認識データを読み込み中…', 'initializing api': '文字認識の準備中…',
+  'recognizing text': '文字を読み取り中…'
+};
+function ocrProgress(label, p) {
+  impState.hidden = false;
+  if (!impState.querySelector('.prog')) {
+    impState.innerHTML = '<div class="row"><span data-s></span><button class="btn ghost" data-act="cancel-ocr">中止</button></div><div class="prog"><i></i></div>';
+  }
+  impState.querySelector('[data-s]').textContent = label + (p != null ? ' ' + Math.round(p * 100) + '%' : '');
+  impState.querySelector('.prog i').style.width = Math.round((p || 0) * 100) + '%';
+}
+
+async function importImage(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type)) { setImp('<p class="err">⚠ 画像ファイルを選んでください。</p>'); return; }
+  impBusy(true);
+  const job = { worker: null, cancelled: false };
+  ocr = job;
+  ocrProgress('文字認識の準備中…', 0);
+  try {
+    const [canvas] = await Promise.all([prepImage(file), loadTesseract()]);
+    if (job.cancelled) return;
+    job.worker = await Tesseract.createWorker('eng', 1, {
+      logger: m => { if (!job.cancelled && m && m.status) ocrProgress(OCR_STEP[m.status] || '処理中…', m.progress); }
+    });
+    if (job.cancelled) return;
+    const { data } = await job.worker.recognize(canvas);
+    if (job.cancelled) return;
+    const conf = Math.round(data.confidence || 0);
+    if (putText(tidyOcr(data.text || ''), '画像')) {
+      setImp('<p style="margin:0">✓ 読み取りました' + (conf ? '（確からしさ ' + conf + '%）' : '') + '。間違いがあれば下の欄で直してください。</p>' +
+        (conf && conf < 60 ? '<p class="c-note">文字がぼやけている・傾いていると精度が下がります。明るい場所で正面から撮り直すと改善します。</p>' : ''));
+    }
+  } catch (e) {
+    if (job.cancelled) return;
+    const msg = e && e.message === 'load'
+      ? '文字認識の仕組みを読み込めませんでした。インターネット接続を確認して、もう一度お試しください。'
+      : navigator.onLine === false
+        ? 'オフラインです。初回は認識データのダウンロードにインターネット接続が必要です。'
+        : '画像を読み取れませんでした。別の画像でお試しください。';
+    setImp('<p class="err">⚠ ' + msg + '</p>');
+  } finally {
+    if (job.worker) job.worker.terminate().catch(() => {});
+    if (ocr === job) { ocr = null; impBusy(false); }
+  }
+}
+
+impState.addEventListener('click', e => {
+  if (!e.target.closest('[data-act="cancel-ocr"]') || !ocr) return;
+  ocr.cancelled = true;
+  if (ocr.worker) ocr.worker.terminate().catch(() => {});
+  ocr = null; impBusy(false);
+  setImp('<p class="muted" style="margin:0">読み取りを中止しました。</p>');
+});
+txtFile.addEventListener('change', () => { const f = txtFile.files[0]; txtFile.value = ''; importText(f); });
+imgFile.addEventListener('change', () => { const f = imgFile.files[0]; imgFile.value = ''; importImage(f); });
+
+// PC: drop a file onto the text area
+src.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); src.classList.add('drop'); } });
+src.addEventListener('dragleave', () => src.classList.remove('drop'));
+src.addEventListener('drop', e => {
+  const f = e.dataTransfer && e.dataTransfer.files[0];
+  src.classList.remove('drop');
+  if (!f) return;
+  e.preventDefault();
+  if (/^image\//.test(f.type)) { if (!ocr) importImage(f); } else importText(f);
+});
 
 /* ================= wordbook & test ================= */
 const book = $('#p-book');
