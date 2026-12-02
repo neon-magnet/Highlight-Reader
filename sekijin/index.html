@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>積陣 — 積み駒の盤上戦</title>
+<style>
+  :root {
+    --bg: #f4efe6; --ink: #2b2520; --muted: #7a6f63; --board: #e2c58f; --line: #8a6a3a;
+    --black: #2b2520; --white: #fbf8f2; --sel: #2f7d6d; --move: rgba(47,125,109,.35);
+    --cap: rgba(184,58,46,.45); --stk: rgba(52,96,170,.4); --last: rgba(230,170,40,.35);
+    --panel: #fffaf2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1d1a17; --ink: #ece4d8; --muted: #a89c8d; --panel: #26221e; --board: #c9a76a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; }
+  header { padding: 14px 20px 4px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: .15em; }
+  header span { color: var(--muted); font-size: 14px; }
+  main { display: flex; gap: 20px; padding: 10px 20px 24px; flex-wrap: wrap; align-items: flex-start; }
+  .boardwrap { position: relative; }
+  #board { display: grid; grid-template-columns: repeat(7, var(--cell)); grid-template-rows: repeat(7, var(--cell));
+    --cell: min(11.5vw, 74px); background: var(--board); border: 3px solid var(--line);
+    box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+  .cell { position: relative; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center;
+    cursor: pointer; user-select: none; }
+  .cell.camp0 { background: rgba(0,0,0,.05); } .cell.camp1 { background: rgba(255,255,255,.12); }
+  .cell.last::before { content: ""; position: absolute; inset: 0; background: var(--last); }
+  .cell.sel::before { content: ""; position: absolute; inset: 0; background: var(--move); outline: 3px solid var(--sel); outline-offset: -3px; }
+  .cell.tgt-move::after, .cell.tgt-stack::after, .cell.tgt-cap::after { content: ""; position: absolute; z-index: 3; pointer-events: none; }
+  .cell.tgt-move::after { width: 26%; height: 26%; border-radius: 50%; background: var(--sel); opacity: .7; }
+  .cell.tgt-stack::after { inset: 4px; border: 3px dashed #3460aa; border-radius: 8px; }
+  .cell.tgt-cap::after { inset: 3px; border: 3px solid #b83a2e; border-radius: 50%; background: var(--cap); }
+  .piece { position: relative; z-index: 2; width: 78%; height: 78%; display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--cell) * .42); font-weight: 700;
+    clip-path: polygon(50% 0, 92% 16%, 100% 100%, 0 100%, 8% 16%); }
+  .piece.o0 { background: var(--black); color: #f6efe2; }
+  .piece.o1 { background: var(--white); color: #2b2520; transform: rotate(180deg); }
+  .piece.lift2 { box-shadow: none; filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+  .piece.lift3 { filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)) drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+  .tier { position: absolute; z-index: 4; left: 3px; bottom: 3px; display: flex; flex-direction: column-reverse; gap: 2px; }
+  .tier i { display: block; width: 14px; height: 6px; border-radius: 2px; border: 1px solid #000; }
+  .tier i.o0 { background: var(--black); } .tier i.o1 { background: var(--white); }
+  .hnum { position: absolute; z-index: 4; right: 3px; top: 2px; font-size: 12px; font-weight: 700; color: #6b3d0e; }
+  .coords { display: flex; justify-content: space-around; font-size: 12px; color: var(--muted); width: calc(var(--cell) * 7); }
+  aside { flex: 1; min-width: 280px; max-width: 460px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border-radius: 10px; padding: 12px 14px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .card h2 { margin: 0 0 8px; font-size: 15px; letter-spacing: .1em; }
+  #status { font-size: 17px; font-weight: 700; min-height: 1.4em; }
+  #sub { font-size: 13px; color: var(--muted); margin-top: 4px; min-height: 1.2em; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  select, button { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--sel); color: #fff; border-color: var(--sel); }
+  #log { max-height: 180px; overflow: auto; font-size: 13px; columns: 2; column-gap: 16px; margin: 0; padding-left: 28px; }
+  #stackinfo { font-size: 13px; min-height: 1.3em; color: var(--muted); }
+  table.pieces { border-collapse: collapse; font-size: 13px; width: 100%; }
+  table.pieces td { padding: 3px 4px; border-top: 1px solid rgba(0,0,0,.08); vertical-align: top; }
+  table.pieces td:first-child { font-weight: 700; font-size: 16px; width: 2em; text-align: center; }
+  details summary { cursor: pointer; font-weight: 700; }
+  details ul { padding-left: 20px; font-size: 13px; line-height: 1.7; margin: 6px 0 0; }
+  .thinking { animation: pulse 1s infinite; } @keyframes pulse { 50% { opacity: .5; } }
+</style>
+</head>
+<body>
+<header><h1>積陣</h1><span>せきじん ― 駒を積み、陣を崩す二人用の盤上戦</span></header>
+<main>
+  <div class="boardwrap">
+    <div id="board" aria-label="盤面"></div>
+    <div class="coords" id="cols"></div>
+  </div>
+  <aside>
+    <div class="card">
+      <div id="status"></div>
+      <div id="sub"></div>
+      <div class="row">
+        <select id="mode">
+          <option value="ai1">AI対戦（あなたが先手・黒）</option>
+          <option value="ai0">AI対戦（あなたが後手・白）</option>
+          <option value="pvp">2人対戦（交互に操作）</option>
+          <option value="aiai">AI同士の観戦</option>
+        </select>
+        <select id="level">
+          <option value="weak">AI: 弱い</option>
+          <option value="mid" selected>AI: 普通</option>
+          <option value="strong">AI: 強い</option>
+        </select>
+      </div>
+      <div class="row">
+        <button class="primary" id="newgame">新しい対局</button>
+        <button id="undo">一手戻す</button>
+        <button id="flip">盤を反転</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>選択中のマス</h2>
+      <div id="stackinfo">駒をクリックすると、動ける先と積み重なりの中身を表示します。</div>
+    </div>
+    <div class="card">
+      <h2>棋譜</h2>
+      <ol id="log"></ol>
+    </div>
+    <div class="card">
+      <details open>
+        <summary>ルール</summary>
+        <ul>
+          <li>7×7の盤。黒（先手）と白（後手）が交互に、自分の駒を1つ動かす。</li>
+          <li><b>積み</b>：味方の駒の上に乗れる（最大3段）。一番上の駒だけが動ける。<b>要は登れず、要の上にも積めない</b>。</li>
+          <li><b>高さの力</b>：2段目の駒は移動距離+1、3段目は+2（要を除く）。</li>
+          <li><b>取り</b>：敵の駒がいるマスに進むと、一番上の駒だけを取り、残った塔の上に乗る。下の駒は封じられて動けない。</li>
+          <li>駒は他の駒を飛び越えられない。</li>
+          <li><b>勝ち</b>：①相手の要を取る ②敵陣最奥の列に自分の駒だけで3段の塔を築く ③相手が指せる手を失う。</li>
+          <li><b>引き分け</b>：同一局面が3回現れる、または300手に到達。</li>
+        </ul>
+      </details>
+      <table class="pieces" id="ptable"></table>
+    </div>
+  </aside>
+</main>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
